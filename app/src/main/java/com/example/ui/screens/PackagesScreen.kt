@@ -376,7 +376,7 @@ private fun PackageEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("অটো-রিপ্লাইতে দেখাবে (Active)")
+                    Text("গ্রাহকদের জন্য সক্রিয়")
                     Switch(checked = active, onCheckedChange = { active = it })
                 }
             }

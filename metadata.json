@@ -1,6 +1,6 @@
 {
   "name": "Skynet Broadband Network",
-  "description": "Skynet Broadband Network technician customer support, WhatsApp Business auto-reply, package management, and billing reminder app.",
+  "description": "Skynet Broadband Network support ticket, package, customer billing, and team management app.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

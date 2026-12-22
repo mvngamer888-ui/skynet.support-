@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import com.example.data.model.CustomerSubscriber
 import com.example.data.model.IspPackage
 import com.example.data.model.TeamWorkspace
@@ -134,22 +133,6 @@ object ExternalIntents {
         }
         runCatching {
             context.startActivity(Intent.createChooser(intent, title))
-        }
-    }
-
-    fun openNotificationListenerSettings(context: Context) {
-        runCatching {
-            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-    }
-
-    fun openAppInfoSettings(context: Context) {
-        runCatching {
-            val intent = Intent(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.fromParts("package", context.packageName, null)
-            )
-            context.startActivity(intent)
         }
     }
 

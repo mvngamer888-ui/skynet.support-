@@ -26,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
@@ -70,7 +69,6 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.example.ui.theme.SkynetCyanBright
-import com.example.ui.theme.SkynetEmerald
 import com.example.ui.theme.SkynetNavy
 import com.example.ui.theme.SkynetSkyDeep
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -356,7 +354,7 @@ fun AuthScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "স্বয়ংক্রিয় WhatsApp Business সাপোর্ট ও টিম ম্যানেজমেন্ট",
+                            text = "সাপোর্ট টিকেট, টিম ও গ্রাহক ব্যবস্থাপনা",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.85f)
                         )
@@ -372,12 +370,6 @@ fun AuthScreen(
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                FeatureRow(
-                    icon = Icons.Filled.NotificationsActive,
-                    title = "WhatsApp Business অটো-রিপ্লাই",
-                    subtitle = "কলে ব্যস্ত থাকলে মেসেজ আসামাত্রই প্যাকেজ ও সমস্যার মেনু চলে যাবে",
-                    accent = SkynetEmerald
-                )
                 FeatureRow(
                     icon = Icons.Filled.Groups,
                     title = "এডমিন ও ১০+ টিম মেম্বার সাপোর্ট বোর্ড",

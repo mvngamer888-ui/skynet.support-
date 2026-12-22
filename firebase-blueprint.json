@@ -2,7 +2,7 @@
   "entities": {
     "TeamWorkspace": {
       "title": "TeamWorkspace",
-      "description": "Shared Skynet Broadband Network workspace owned by an Admin with team member access list, WhatsApp Business auto-reply config, and contact links.",
+      "description": "Shared Skynet Broadband Network workspace owned by an Admin with team member access list and contact links.",
       "type": "object",
       "properties": {
         "ownerUid": { "type": "string" },
@@ -12,11 +12,6 @@
         "whatsappNumber": { "type": "string" },
         "paymentNumber": { "type": "string" },
         "facebookPageUrl": { "type": "string" },
-        "welcomeMessage": { "type": "string" },
-        "autoReplyEnabled": { "type": "boolean" },
-        "replyWhatsAppBusiness": { "type": "boolean" },
-        "replyWhatsAppPersonal": { "type": "boolean" },
-        "cooldownSeconds": { "type": "integer" },
         "installationFee": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -29,11 +24,6 @@
         "whatsappNumber",
         "paymentNumber",
         "facebookPageUrl",
-        "welcomeMessage",
-        "autoReplyEnabled",
-        "replyWhatsAppBusiness",
-        "replyWhatsAppPersonal",
-        "cooldownSeconds",
         "installationFee",
         "createdAt",
         "updatedAt"
@@ -153,7 +143,7 @@
   "firestore": {
     "/workspaces/{workspaceId}": {
       "schema": { "$ref": "#/entities/TeamWorkspace" },
-      "description": "Shared ISP team workspace and auto-reply settings."
+      "description": "Shared ISP team workspace settings."
     },
     "/workspaces/{workspaceId}/team_members/{memberId}": {
       "schema": { "$ref": "#/entities/TeamMember" },

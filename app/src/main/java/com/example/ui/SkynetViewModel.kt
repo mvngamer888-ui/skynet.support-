@@ -5,8 +5,6 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.local.AutoReplyLocalStore
-import com.example.data.model.AutoReplyLogEntry
 import com.example.data.model.BillStatus
 import com.example.data.model.CustomerSubscriber
 import com.example.data.model.IspPackage
@@ -18,7 +16,6 @@ import com.example.data.model.TicketSource
 import com.example.data.model.TicketStatus
 import com.example.data.model.UiState
 import com.example.data.repository.SkynetRepository
-import com.example.service.AutoReplyEngine
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -47,7 +44,6 @@ import java.util.UUID
 class SkynetViewModel(
     private val appContext: Context,
     private val repository: SkynetRepository,
-    private val localStore: AutoReplyLocalStore,
     private val currentUserId: String,
     private val currentUserEmail: String,
     private val currentUserDisplayName: String?
@@ -58,15 +54,6 @@ class SkynetViewModel(
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val events = _events.asSharedFlow()
-
-    private val _localLogs = MutableStateFlow(localStore.getLogs())
-    val localLogs: StateFlow<List<AutoReplyLogEntry>> = _localLogs.asStateFlow()
-
-    private val _totalReplyCount = MutableStateFlow(localStore.getTotalReplyCount())
-    val totalReplyCount: StateFlow<Long> = _totalReplyCount.asStateFlow()
-
-    private val _lastSimulatedReply = MutableStateFlow<String?>(null)
-    val lastSimulatedReply: StateFlow<String?> = _lastSimulatedReply.asStateFlow()
 
     val workspaceState: StateFlow<UiState<TeamWorkspace>> = combine(
         workspaceIdFlow,
@@ -147,19 +134,6 @@ class SkynetViewModel(
 
     init {
         bootstrapWorkspace()
-
-        // Keep local NotificationListenerService config mirrored whenever workspace or packages change
-        viewModelScope.launch {
-            combine(workspaceState, packagesState) { wsState, pkgState ->
-                wsState to pkgState
-            }.collect { (wsState, pkgState) ->
-                if (wsState is UiState.Success) {
-                    val pkgs = (pkgState as? UiState.Success)?.data ?: emptyList()
-                    localStore.saveConfig(wsState.data, pkgs)
-                    flushPendingTickets(wsState.data)
-                }
-            }
-        }
     }
 
     fun bootstrapWorkspace() {
@@ -168,7 +142,6 @@ class SkynetViewModel(
             repository.findOrCreateWorkspace(currentUserDisplayName)
                 .onSuccess { ws ->
                     workspaceIdFlow.value = ws.id
-                    flushPendingTickets(ws)
                 }
                 .onFailure { err ->
                     _bootstrapError.value = err.localizedMessage ?: "ডেটাবেস সংযোগ ব্যর্থ হয়েছে"
@@ -182,52 +155,12 @@ class SkynetViewModel(
             currentUserEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
     }
 
-    fun refreshLocalLogs() {
-        _localLogs.value = localStore.getLogs()
-        _totalReplyCount.value = localStore.getTotalReplyCount()
-        val ws = (workspaceState.value as? UiState.Success)?.data ?: return
-        viewModelScope.launch { flushPendingTickets(ws) }
-    }
-
-    fun clearAutoReplyLogs() {
-        localStore.clearLogs()
-        _localLogs.value = emptyList()
-        _totalReplyCount.value = 0L
-        _events.tryEmit("সব অটো-রিপ্লাই লগ মুছে দেওয়া হয়েছে")
-    }
-
-    private suspend fun flushPendingTickets(workspace: TeamWorkspace) {
-        val pending = localStore.getPendingTickets()
-        if (pending.isEmpty()) return
-        val syncedIds = mutableSetOf<String>()
-        pending.forEach { item ->
-            repository.syncPendingTicket(workspace, item).onSuccess {
-                syncedIds.add(item.id)
-            }
-        }
-        if (syncedIds.isNotEmpty()) {
-            localStore.removePendingTickets(syncedIds)
-        }
-    }
-
-    fun updateAutoReplySettings(
+    fun updateWorkspaceSettings(
         businessName: String,
         whatsappNumber: String,
         paymentNumber: String,
         facebookPageUrl: String,
-        welcomeMessage: String,
-        autoReplyEnabled: Boolean,
-        replyWhatsAppBusiness: Boolean,
-        replyWhatsAppPersonal: Boolean,
-        cooldownSeconds: Long,
-        installationFee: Long,
-        packageReplyMessage: String,
-        issueReplyMessage: String,
-        newConnectionReplyMessage: String,
-        billingReplyMessage: String,
-        callbackReplyMessage: String,
-        closingReplyMessage: String,
-        feedbackReplyMessage: String
+        installationFee: Long
     ) {
         val ws = (workspaceState.value as? UiState.Success)?.data ?: return
         viewModelScope.launch {
@@ -237,62 +170,11 @@ class SkynetViewModel(
                 whatsappNumber = whatsappNumber,
                 paymentNumber = paymentNumber,
                 facebookPageUrl = facebookPageUrl,
-                welcomeMessage = welcomeMessage,
-                autoReplyEnabled = autoReplyEnabled,
-                replyWhatsAppBusiness = replyWhatsAppBusiness,
-                replyWhatsAppPersonal = replyWhatsAppPersonal,
-                cooldownSeconds = cooldownSeconds,
-                installationFee = installationFee,
-                packageReplyMessage = packageReplyMessage,
-                issueReplyMessage = issueReplyMessage,
-                newConnectionReplyMessage = newConnectionReplyMessage,
-                billingReplyMessage = billingReplyMessage,
-                callbackReplyMessage = callbackReplyMessage,
-                closingReplyMessage = closingReplyMessage,
-                feedbackReplyMessage = feedbackReplyMessage
+                installationFee = installationFee
             ).onSuccess {
                 _events.tryEmit("সেটিংস সফলভাবে সংরক্ষিত হয়েছে")
             }.onFailure { err ->
                 _events.tryEmit(err.localizedMessage ?: "সেটিংস সংরক্ষণ করা যায়নি")
-            }
-        }
-    }
-
-    fun simulateIncomingWhatsAppMessage(senderName: String, message: String) {
-        val cleanSender = senderName.trim().ifEmpty { "Test Customer" }
-        val cleanMsg = message.trim()
-        if (cleanMsg.isEmpty()) return
-        val config = localStore.loadConfig()
-        val decision = AutoReplyEngine.evaluateMessage(cleanSender, cleanMsg, config)
-        val now = System.currentTimeMillis()
-        localStore.appendLog(
-            AutoReplyLogEntry(
-                id = UUID.randomUUID().toString(),
-                senderName = cleanSender,
-                incomingMessage = cleanMsg,
-                sentReply = decision.replyText,
-                sourceApp = "Simulator (WA Business)",
-                timestampMillis = now
-            )
-        )
-        _localLogs.value = localStore.getLogs()
-        _totalReplyCount.value = localStore.getTotalReplyCount()
-        _lastSimulatedReply.value = decision.replyText
-
-        val ws = (workspaceState.value as? UiState.Success)?.data
-        if (ws != null && decision.capturedTicketCategory != null && !decision.capturedSummary.isNullOrBlank()) {
-            viewModelScope.launch {
-                repository.createTicket(
-                    workspace = ws,
-                    customerName = cleanSender,
-                    customerPhone = "",
-                    area = "",
-                    issueSummary = decision.capturedSummary,
-                    category = decision.capturedTicketCategory,
-                    source = TicketSource.WHATSAPP_AUTO
-                ).onSuccess {
-                    _events.tryEmit("অটো-রিপ্লাই পাঠানো হয়েছে ও সাপোর্ট টিকেট তৈরি হয়েছে")
-                }
             }
         }
     }

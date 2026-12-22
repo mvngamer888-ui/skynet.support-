@@ -1,9 +1,6 @@
 package com.example
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -24,13 +21,11 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SupportAgent
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ReceiptLong
@@ -53,12 +48,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -71,22 +64,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.data.local.AutoReplyLocalStore
 import com.example.data.model.UiState
 import com.example.data.repository.SkynetRepository
-import com.example.service.WhatsAppAutoReplyService
 import com.example.ui.SkynetViewModel
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
-import com.example.ui.screens.AutoReplyHomeScreen
 import com.example.ui.screens.BillingCustomersScreen
 import com.example.ui.screens.PackagesScreen
 import com.example.ui.screens.ProfileScreen
@@ -161,7 +148,6 @@ private data class NavDestination(
 )
 
 private val destinations = listOf(
-    NavDestination(R.string.nav_home, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "tab_home"),
     NavDestination(R.string.nav_tickets, Icons.Filled.SupportAgent, Icons.Outlined.SupportAgent, "tab_tickets"),
     NavDestination(R.string.nav_packages, Icons.Filled.Speed, Icons.Outlined.Speed, "tab_packages"),
     NavDestination(R.string.nav_billing, Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong, "tab_billing"),
@@ -208,7 +194,6 @@ private fun SkynetMainShell(
                 SkynetViewModel(
                     appContext = appContext,
                     repository = SkynetRepository(db),
-                    localStore = AutoReplyLocalStore(appContext),
                     currentUserId = currentUserId,
                     currentUserEmail = currentUserEmail,
                     currentUserDisplayName = currentUserDisplayName
@@ -222,28 +207,21 @@ private fun SkynetMainShell(
     val packagesState by viewModel.packagesState.collectAsStateWithLifecycle()
     val ticketsState by viewModel.ticketsState.collectAsStateWithLifecycle()
     val customersState by viewModel.customersState.collectAsStateWithLifecycle()
-    val localLogs by viewModel.localLogs.collectAsStateWithLifecycle()
-    val totalReplyCount by viewModel.totalReplyCount.collectAsStateWithLifecycle()
-    val lastSimulatedReply by viewModel.lastSimulatedReply.collectAsStateWithLifecycle()
-
     val currentWorkspace = (workspaceState as? UiState.Success)?.data
     val currentMember = (teamMembersState as? UiState.Success)?.data
         ?.firstOrNull { member ->
             member.email.equals(currentUserEmail, ignoreCase = true) ||
                 member.loginEmail.equals(currentUserEmail, ignoreCase = true)
         }
-    // কর্মচারী (এডমিন নয়) শুধু সাপোর্ট টিকেট ট্যাব (index 1) দেখবে
-    val restrictedToTickets = currentWorkspace != null && !viewModel.isAdmin(currentWorkspace)
+    // কর্মচারীরা সাপোর্ট, বিলিং ও প্রোফাইল ট্যাব দেখতে পারবেন।
+    val restrictedEmployeeTabs = currentWorkspace != null && !viewModel.isAdmin(currentWorkspace)
     val visibleDestinations = destinations.withIndex().filter {
-        !restrictedToTickets || it.index == 1 || it.index == 3 || it.index == 5
+        !restrictedEmployeeTabs || it.index == 0 || it.index == 2 || it.index == 4
     }
 
-    var selectedTab by remember { mutableIntStateOf(1) }
-    BackHandler(enabled = selectedTab != 1) {
-        selectedTab = 1
-    }
-    var isNotificationAccessEnabled by remember {
-        mutableStateOf(WhatsAppAutoReplyService.isNotificationAccessEnabled(context))
+    var selectedTab by remember { mutableIntStateOf(0) }
+    BackHandler(enabled = selectedTab != 0) {
+        selectedTab = 0
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -251,24 +229,6 @@ private fun SkynetMainShell(
     LaunchedEffect(Unit) {
         viewModel.events.collect { message ->
             snackbarHostState.showSnackbar(message)
-        }
-    }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        isNotificationAccessEnabled = WhatsAppAutoReplyService.isNotificationAccessEnabled(context)
-        viewModel.refreshLocalLogs()
-    }
-
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) {
-                viewModel.refreshLocalLogs()
-            }
-        }
-        val filter = IntentFilter(WhatsAppAutoReplyService.ACTION_LOG_UPDATED)
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose {
-            runCatching { context.unregisterReceiver(receiver) }
         }
     }
 
@@ -415,22 +375,7 @@ private fun SkynetMainShell(
                             val customers = (customersState as? UiState.Success)?.data ?: emptyList()
 
                             when (selectedTab) {
-                                0 -> AutoReplyHomeScreen(
-                                    workspace = workspace,
-                                    isAdmin = isAdmin,
-                                    isNotificationAccessEnabled = isNotificationAccessEnabled,
-                                    tickets = tickets,
-                                    customers = customers,
-                                    logs = localLogs,
-                                    totalReplyCount = totalReplyCount,
-                                    lastSimulatedReply = lastSimulatedReply,
-                                    onSaveSettings = viewModel::updateAutoReplySettings,
-                                    onSimulateMessage = viewModel::simulateIncomingWhatsAppMessage,
-                                    onOpenTicketsTab = { selectedTab = 1 },
-                                    onClearLogs = viewModel::clearAutoReplyLogs
-                                )
-
-                                1 -> SupportTicketsScreen(
+                                0 -> SupportTicketsScreen(
                                     tickets = tickets,
                                     teamMembers = teamMembers,
                                     isAdmin = isAdmin,
@@ -441,39 +386,27 @@ private fun SkynetMainShell(
                                     onShareTicket = viewModel::shareTicketWithMember,
                                     onUpdateStatus = viewModel::updateTicketStatus,
                                     onDeleteTicket = viewModel::deleteTicket,
-                                    onOpenTeamTab = { selectedTab = 4 }
+                                    onOpenTeamTab = { selectedTab = 3 }
                                 )
 
-                                2 -> PackagesScreen(
+                                1 -> PackagesScreen(
                                     workspace = workspace,
                                     packages = packages,
                                     isAdmin = isAdmin,
                                     onSavePackage = viewModel::savePackage,
                                     onDeletePackage = viewModel::deletePackage,
                                     onUpdateInstallationFee = { newFee ->
-                                        viewModel.updateAutoReplySettings(
+                                        viewModel.updateWorkspaceSettings(
                                             businessName = workspace.businessName,
                                             whatsappNumber = workspace.whatsappNumber,
                                             paymentNumber = workspace.paymentNumber,
                                             facebookPageUrl = workspace.facebookPageUrl,
-                                            welcomeMessage = workspace.welcomeMessage,
-                                            autoReplyEnabled = workspace.autoReplyEnabled,
-                                            replyWhatsAppBusiness = workspace.replyWhatsAppBusiness,
-                                            replyWhatsAppPersonal = workspace.replyWhatsAppPersonal,
-                                            cooldownSeconds = workspace.cooldownSeconds,
-                                            installationFee = newFee,
-                                            packageReplyMessage = workspace.packageReplyMessage,
-                                            issueReplyMessage = workspace.issueReplyMessage,
-                                            newConnectionReplyMessage = workspace.newConnectionReplyMessage,
-                                            billingReplyMessage = workspace.billingReplyMessage,
-                                            callbackReplyMessage = workspace.callbackReplyMessage,
-                                            closingReplyMessage = workspace.closingReplyMessage,
-                                            feedbackReplyMessage = workspace.feedbackReplyMessage
+                                            installationFee = newFee
                                         )
                                     }
                                 )
 
-                                3 -> BillingCustomersScreen(
+                                2 -> BillingCustomersScreen(
                                     workspace = workspace,
                                     customers = customers,
                                     packages = packages,
@@ -484,7 +417,7 @@ private fun SkynetMainShell(
                                     onDeleteCustomer = viewModel::deleteCustomer
                                 )
 
-                                4 -> TeamAndLinksScreen(
+                                3 -> TeamAndLinksScreen(
                                     workspace = workspace,
                                     teamMembers = teamMembers,
                                     tickets = tickets,
@@ -492,24 +425,12 @@ private fun SkynetMainShell(
                                     isAdmin = isAdmin,
                                     currentUserEmail = currentUserEmail,
                                     onSaveLinks = { bName, waNum, payNum, fbUrl ->
-                                        viewModel.updateAutoReplySettings(
+                                        viewModel.updateWorkspaceSettings(
                                             businessName = bName,
                                             whatsappNumber = waNum,
                                             paymentNumber = payNum,
                                             facebookPageUrl = fbUrl,
-                                            welcomeMessage = workspace.welcomeMessage,
-                                            autoReplyEnabled = workspace.autoReplyEnabled,
-                                            replyWhatsAppBusiness = workspace.replyWhatsAppBusiness,
-                                            replyWhatsAppPersonal = workspace.replyWhatsAppPersonal,
-                                            cooldownSeconds = workspace.cooldownSeconds,
-                                            installationFee = workspace.installationFee,
-                                            packageReplyMessage = workspace.packageReplyMessage,
-                                            issueReplyMessage = workspace.issueReplyMessage,
-                                            newConnectionReplyMessage = workspace.newConnectionReplyMessage,
-                                            billingReplyMessage = workspace.billingReplyMessage,
-                                            callbackReplyMessage = workspace.callbackReplyMessage,
-                                            closingReplyMessage = workspace.closingReplyMessage,
-                                            feedbackReplyMessage = workspace.feedbackReplyMessage
+                                            installationFee = workspace.installationFee
                                         )
                                     },
                                     onSaveTeamMember = viewModel::saveTeamMember,
@@ -522,14 +443,14 @@ private fun SkynetMainShell(
                                     }
                                 )
 
-                                    5 -> ProfileScreen(
-                                        member = teamMembers.firstOrNull { member ->
-                                            member.email.equals(currentUserEmail, ignoreCase = true) ||
-                                                member.loginEmail.equals(currentUserEmail, ignoreCase = true)
-                                        },
-                                        currentUserEmail = currentUserEmail,
-                                        onSaveProfile = viewModel::updateTeamMemberProfile
-                                    )
+                                4 -> ProfileScreen(
+                                    member = teamMembers.firstOrNull { member ->
+                                        member.email.equals(currentUserEmail, ignoreCase = true) ||
+                                            member.loginEmail.equals(currentUserEmail, ignoreCase = true)
+                                    },
+                                    currentUserEmail = currentUserEmail,
+                                    onSaveProfile = viewModel::updateTeamMemberProfile
+                                )
                             }
                         }
                     }

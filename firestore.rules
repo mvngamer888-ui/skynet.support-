@@ -64,7 +64,7 @@ service cloud.firestore {
              data.whatsappNumber is string && data.whatsappNumber.size() <= 25 &&
              data.paymentNumber is string && data.paymentNumber.size() <= 40 &&
              data.facebookPageUrl is string && data.facebookPageUrl.size() <= 200 &&
-             data.welcomeMessage is string && data.welcomeMessage.size() >= 1 && data.welcomeMessage.size() <= 1000 &&
+             (!('welcomeMessage' in data) || (data.welcomeMessage is string && data.welcomeMessage.size() >= 1 && data.welcomeMessage.size() <= 1000)) &&
              (!('packageReplyMessage' in data) || (data.packageReplyMessage is string && data.packageReplyMessage.size() <= 2000)) &&
              (!('issueReplyMessage' in data) || (data.issueReplyMessage is string && data.issueReplyMessage.size() <= 2000)) &&
              (!('newConnectionReplyMessage' in data) || (data.newConnectionReplyMessage is string && data.newConnectionReplyMessage.size() <= 2000)) &&
@@ -72,10 +72,10 @@ service cloud.firestore {
              (!('callbackReplyMessage' in data) || (data.callbackReplyMessage is string && data.callbackReplyMessage.size() <= 2000)) &&
              (!('closingReplyMessage' in data) || (data.closingReplyMessage is string && data.closingReplyMessage.size() <= 2000)) &&
              (!('feedbackReplyMessage' in data) || (data.feedbackReplyMessage is string && data.feedbackReplyMessage.size() <= 2000)) &&
-             data.autoReplyEnabled is bool &&
-             data.replyWhatsAppBusiness is bool &&
-             data.replyWhatsAppPersonal is bool &&
-             data.cooldownSeconds is int && data.cooldownSeconds >= 5 && data.cooldownSeconds <= 3600 &&
+             (!('autoReplyEnabled' in data) || data.autoReplyEnabled is bool) &&
+             (!('replyWhatsAppBusiness' in data) || data.replyWhatsAppBusiness is bool) &&
+             (!('replyWhatsAppPersonal' in data) || data.replyWhatsAppPersonal is bool) &&
+             (!('cooldownSeconds' in data) || (data.cooldownSeconds is int && data.cooldownSeconds >= 5 && data.cooldownSeconds <= 3600)) &&
              data.installationFee is int && data.installationFee >= 0 && data.installationFee <= 100000 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -154,11 +154,7 @@ service cloud.firestore {
                        incoming().keys().hasAll([
                          'ownerUid', 'ownerEmail', 'memberEmails', 'businessName',
                          'whatsappNumber', 'paymentNumber', 'facebookPageUrl',
-                         'welcomeMessage', 'autoReplyEnabled', 'replyWhatsAppBusiness',
-                         'packageReplyMessage', 'issueReplyMessage', 'newConnectionReplyMessage',
-                         'billingReplyMessage', 'callbackReplyMessage', 'closingReplyMessage',
-                         'feedbackReplyMessage',
-                         'replyWhatsAppPersonal', 'cooldownSeconds', 'installationFee',
+                         'installationFee',
                          'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([

@@ -6,7 +6,6 @@ import com.example.data.model.BillStatus
 import com.example.data.model.CustomerSubscriber
 import com.example.data.model.IspPackage
 import com.example.data.model.MemberRole
-import com.example.data.model.PendingCapturedTicket
 import com.example.data.model.SupportTicket
 import com.example.data.model.TeamMember
 import com.example.data.model.TeamWorkspace
@@ -85,18 +84,6 @@ class SkynetRepository(
                     "whatsappNumber" to "",
                     "paymentNumber" to "",
                     "facebookPageUrl" to "",
-                    "welcomeMessage" to TeamWorkspace.DEFAULT_WELCOME_MESSAGE,
-                    "packageReplyMessage" to TeamWorkspace.DEFAULT_PACKAGE_REPLY,
-                    "issueReplyMessage" to TeamWorkspace.DEFAULT_ISSUE_REPLY,
-                    "newConnectionReplyMessage" to TeamWorkspace.DEFAULT_NEW_CONNECTION_REPLY,
-                    "billingReplyMessage" to TeamWorkspace.DEFAULT_BILLING_REPLY,
-                    "callbackReplyMessage" to TeamWorkspace.DEFAULT_CALLBACK_REPLY,
-                    "closingReplyMessage" to TeamWorkspace.DEFAULT_CLOSING_REPLY,
-                    "feedbackReplyMessage" to TeamWorkspace.DEFAULT_FEEDBACK_REPLY,
-                    "autoReplyEnabled" to true,
-                    "replyWhatsAppBusiness" to true,
-                    "replyWhatsAppPersonal" to false,
-                    "cooldownSeconds" to 30L,
                     "installationFee" to 2000L,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -278,27 +265,13 @@ class SkynetRepository(
         whatsappNumber: String,
         paymentNumber: String,
         facebookPageUrl: String,
-        welcomeMessage: String,
-        autoReplyEnabled: Boolean,
-        replyWhatsAppBusiness: Boolean,
-        replyWhatsAppPersonal: Boolean,
-        cooldownSeconds: Long,
-        installationFee: Long,
-        packageReplyMessage: String,
-        issueReplyMessage: String,
-        newConnectionReplyMessage: String,
-        billingReplyMessage: String,
-        callbackReplyMessage: String,
-        closingReplyMessage: String,
-        feedbackReplyMessage: String
+        installationFee: Long
     ): Result<Unit> {
         val path = "workspaces/$workspaceId"
         return try {
             requireSession()
             val cleanBusiness = businessName.trim().take(80)
-            val cleanWelcome = welcomeMessage.trim().take(1000)
             require(cleanBusiness.isNotEmpty()) { "প্রতিষ্ঠানের নাম খালি রাখা যাবে না" }
-            require(cleanWelcome.isNotEmpty()) { "স্বাগতম মেসেজ খালি রাখা যাবে না" }
 
             db.collection("workspaces").document(workspaceId).update(
                 mapOf(
@@ -306,18 +279,6 @@ class SkynetRepository(
                     "whatsappNumber" to whatsappNumber.trim().take(25),
                     "paymentNumber" to paymentNumber.trim().take(40),
                     "facebookPageUrl" to facebookPageUrl.trim().take(200),
-                    "welcomeMessage" to cleanWelcome,
-                    "packageReplyMessage" to packageReplyMessage.trim().take(2000),
-                    "issueReplyMessage" to issueReplyMessage.trim().take(2000),
-                    "newConnectionReplyMessage" to newConnectionReplyMessage.trim().take(2000),
-                    "billingReplyMessage" to billingReplyMessage.trim().take(2000),
-                    "callbackReplyMessage" to callbackReplyMessage.trim().take(2000),
-                    "closingReplyMessage" to closingReplyMessage.trim().take(2000),
-                    "feedbackReplyMessage" to feedbackReplyMessage.trim().take(2000),
-                    "autoReplyEnabled" to autoReplyEnabled,
-                    "replyWhatsAppBusiness" to replyWhatsAppBusiness,
-                    "replyWhatsAppPersonal" to replyWhatsAppPersonal,
-                    "cooldownSeconds" to cooldownSeconds.coerceIn(5L, 3600L),
                     "installationFee" to installationFee.coerceIn(0L, 100000L),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -652,78 +613,6 @@ class SkynetRepository(
             handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
-    }
-
-    suspend fun syncPendingTicket(workspace: TeamWorkspace, pending: PendingCapturedTicket): Result<Unit> {
-        if (pending.feedbackRating in 1..5) {
-            val path = "workspaces/${workspace.id}/tickets"
-            return try {
-                requireSession()
-                val tickets = db.collection("workspaces").document(workspace.id)
-                    .collection("tickets")
-                    .whereEqualTo("status", TicketStatus.RESOLVED.name)
-                    .get()
-                    .await()
-                val ticket = tickets.documents.firstOrNull { doc ->
-                    (doc.getLong("customerRating") ?: 0L) == 0L &&
-                    (doc.getString("customerName")?.trim().equals(pending.customerName.trim(), ignoreCase = true) ||
-                        pending.customerPhone.isNotBlank() &&
-                        doc.getString("customerPhone")?.trim() == pending.customerPhone.trim())
-                }
-                if (ticket == null) return Result.success(Unit)
-
-                val memberIds = buildSet {
-                    ticket.getString("assignedMemberId")?.takeIf { it.isNotBlank() }?.let(::add)
-                    (ticket.get("helperMemberIds") as? List<*>)?.filterIsInstance<String>()?.forEach(::add)
-                    (ticket.get("resolvedMemberIds") as? List<*>)?.filterIsInstance<String>()?.forEach(::add)
-                }.toList()
-                val batch = db.batch()
-                batch.update(
-                    ticket.reference,
-                    mapOf(
-                        "customerRating" to pending.feedbackRating.toLong(),
-                        "customerFeedback" to "WhatsApp রেটিং",
-                        "feedbackAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                memberIds.forEach { memberId ->
-                    val memberRef = db.collection("workspaces").document(workspace.id)
-                        .collection("team_members").document(memberId)
-                    val memberSnap = memberRef.get().await()
-                    val oldCount = memberSnap.getLong("ratingCount") ?: 0L
-                    val oldTotal = memberSnap.getLong("ratingTotal") ?: 0L
-                    val newCount = oldCount + 1L
-                    val newTotal = oldTotal + pending.feedbackRating
-                    batch.update(
-                        memberRef,
-                        mapOf(
-                            "ratingCount" to newCount,
-                            "ratingTotal" to newTotal,
-                            "ratingAverage" to newTotal.toDouble() / newCount.toDouble(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
-                batch.commit().await()
-                Result.success(Unit)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                handleFirestoreError(e, OperationType.UPDATE, path)
-                Result.failure(e)
-            }
-        }
-        return createTicket(
-            workspace = workspace,
-            customerName = pending.customerName,
-            customerPhone = pending.customerPhone,
-            area = pending.area,
-            issueSummary = pending.issueSummary,
-            category = TicketCategory.fromRaw(pending.category),
-            source = TicketSource.WHATSAPP_AUTO,
-            assignedMember = null
-        )
     }
 
     suspend fun assignTicket(

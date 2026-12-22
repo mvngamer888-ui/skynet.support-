@@ -36,13 +36,6 @@ jobs:
             echo "::notice::Using checked-in app/google-services.json"
           fi
 
-      # Gemini smart replies. Add your key as repo secret GEMINI_API_KEY (optional).
-      - name: Write .env
-        env:
-          GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          if [ -n "$GEMINI_KEY" ]; then printf 'GEMINI_API_KEY=%s\n' "$GEMINI_KEY" > .env; else echo "::warning::GEMINI_API_KEY secret is missing - Gemini replies disabled"; fi
-
       - name: Create debug keystore
         run: |
           [ -f debug.keystore ] || keytool -genkeypair -v -keystore debug.keystore \

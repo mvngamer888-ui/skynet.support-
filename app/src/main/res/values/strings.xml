@@ -1,10 +1,8 @@
 <resources>
     <string name="app_name">Skynet Broadband Network</string>
-    <string name="notification_listener_label">Skynet WhatsApp অটো-রিপ্লাই</string>
     <string name="sign_in_title">Skynet Broadband Network</string>
-    <string name="sign_in_subtitle">আপনার ফাইবার ইন্টারনেট ব্যবসার অটো-রিপ্লাই, প্যাকেজ, টিকেট ও বিল রিমাইন্ডার নিরাপদে ক্লাউডে সংরক্ষণ করতে Google দিয়ে সাইন ইন করুন।</string>
+    <string name="sign_in_subtitle">আপনার ফাইবার ইন্টারনেট ব্যবসার প্যাকেজ, সাপোর্ট টিকেট ও বিলিং তথ্য নিরাপদে ক্লাউডে সংরক্ষণ করতে Google দিয়ে সাইন ইন করুন।</string>
     <string name="sign_in_button">Google দিয়ে সাইন ইন করুন</string>
-    <string name="nav_home">অটো-রিপ্লাই</string>
     <string name="nav_tickets">সাপোর্ট</string>
     <string name="nav_packages">প্যাকেজ</string>
     <string name="nav_billing">বিল ও গ্রাহক</string>
